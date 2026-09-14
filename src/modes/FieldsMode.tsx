@@ -68,7 +68,7 @@ export function FieldsPanel({ tab }: { tab: TabState }) {
 
 function VectorPanel({ tab, cfg }: { tab: TabState; cfg: FieldsConfig }) {
   const setFields = useStore((s) => s.setFields);
-  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t);
+  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t, tab.angleMode);
   const known = useMemo(() => new Set([...KNOWN, ...tab.parameters.map((p) => p.name)]), [tab.parameters]);
 
   const centreStats = useMemo(() => {
@@ -373,7 +373,7 @@ function VectorSurface({ tab }: { tab: TabState }) {
   const setViewport = useStore((s) => s.setViewport);
   const plotRef = usePlot2DRef();
   const cfg = tab.fields;
-  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t);
+  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t, tab.angleMode);
 
   const field = useMemo(() => {
     const p = scope.compile2(cfg.p || '0', 'x', 'y');
@@ -558,7 +558,7 @@ function buildScalarOverlay(
 function PdeSurface({ tab }: { tab: TabState }) {
   const plotRef = usePlot2DRef();
   const cfg = tab.fields;
-  const { scope } = useScope(tab.parameters, tab.expressions, 0);
+  const { scope } = useScope(tab.parameters, tab.expressions, 0, tab.angleMode);
 
   const solution = useMemo(() => {
     const initial = scope.compile1(cfg.initialCondition || '0', 'x');
@@ -656,7 +656,7 @@ function PdeSurface({ tab }: { tab: TabState }) {
 
 export function fieldsCsv(tab: TabState): string | null {
   const cfg = tab.fields;
-  const scope = new EvalScope();
+  const scope = new EvalScope({}, tab.angleMode);
   for (const p of tab.parameters) scope.set(p.name, p.value);
 
   if (cfg.view === 'vector') {

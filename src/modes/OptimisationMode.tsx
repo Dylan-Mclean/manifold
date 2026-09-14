@@ -676,7 +676,7 @@ export function OptimisationSurface({ tab }: { tab: TabState }) {
   const setViewport = useStore((s) => s.setViewport);
   const fitViewport = useStore((s) => s.fitViewport);
   const plotRef = usePlot2DRef();
-  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t);
+  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t, tab.angleMode);
 
   const surface = useMemo(() => scope.compile2(cfg.surface || '0', 'x', 'y'), [scope, cfg.surface]);
   const objective = useMemo(() => scope.compile2(cfg.objective || '0', 'x', 'y'), [scope, cfg.objective]);
@@ -1022,7 +1022,7 @@ export function optimisationCsv(tab: TabState): string | null {
     );
   }
   if (cfg.view === 'descent') {
-    const scope = new EvalScope();
+    const scope = new EvalScope({}, tab.angleMode);
     for (const p of tab.parameters) scope.set(p.name, p.value);
     const { fn, error } = scope.compile2(cfg.surface || '0', 'x', 'y');
     if (error) return null;
@@ -1040,7 +1040,7 @@ export function optimisationCsv(tab: TabState): string | null {
     );
   }
 
-  const scope = new EvalScope();
+  const scope = new EvalScope({}, tab.angleMode);
   for (const p of tab.parameters) scope.set(p.name, p.value);
   const f = scope.compile2(cfg.objective || '0', 'x', 'y');
   const g = scope.compile2(cfg.constraint || '0', 'x', 'y');

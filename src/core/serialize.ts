@@ -12,6 +12,7 @@
  */
 
 import {
+  defaultAlgorithms,
   defaultGeometry,
   defaultLoan,
   defaultOptimisation,
@@ -230,6 +231,7 @@ function loadTab(rawTab: unknown, index: number, warnings: string[]): TabState |
     reactions: sanitiseReactions(merged.reactions),
     thermodynamics: sanitiseThermo(merged.thermodynamics),
     geometry: sanitiseGeometry(merged.geometry),
+    algorithms: sanitiseAlgorithms(merged.algorithms),
     loan: sanitiseLoan(merged.loan),
   };
 }
@@ -678,6 +680,43 @@ function sanitiseOptimisation(cfg: TabState['optimisation']): TabState['optimisa
     constraint: text(cfg.constraint, fallback.constraint),
     showGradients: flag(cfg.showGradients, true),
     showEquations: flag(cfg.showEquations, true),
+  };
+}
+
+const ALGORITHM_FAMILIES = new Set(['sort', 'search', 'path']);
+const ALGORITHM_LANGUAGES = new Set(['python', 'javascript', 'c', 'cpp', 'java']);
+const ALGORITHM_SHAPES = new Set(['random', 'reversed', 'sorted', 'nearly', 'few']);
+
+/* The one field here that is unbounded user text.
+ *
+ * A source listing is the user's own work and is stored verbatim, but a project
+ * file that has been hand-edited — or generated — could carry a megabyte of it,
+ * and the interpreter would then spend the first frame tokenising it. Sixty
+ * thousand characters is about a thousand lines, which is two orders of
+ * magnitude more than any algorithm in the catalogue and still parses
+ * instantly. */
+const MAX_SOURCE = 60_000;
+
+function sanitiseAlgorithms(cfg: TabState['algorithms']): TabState['algorithms'] {
+  const fallback = defaultAlgorithms();
+  const pick = <T extends string>(v: unknown, allowed: Set<string>, dflt: T): T =>
+    allowed.has(text(v, '')) ? (v as T) : dflt;
+  return {
+    ...cfg,
+    family: pick(cfg.family, ALGORITHM_FAMILIES, fallback.family),
+    /* Not checked against the catalogue: an id from a newer build, or the
+     * user's own, should survive a round trip rather than being silently reset
+     * to bubble sort. The mode falls back when it cannot find one. */
+    algorithmId: text(cfg.algorithmId, fallback.algorithmId).slice(0, 60),
+    language: pick(cfg.language, ALGORITHM_LANGUAGES, fallback.language),
+    source: text(cfg.source, '').slice(0, MAX_SOURCE),
+    // Bounded at both ends: one element has nothing to sort, and a thousand
+    // bars is beyond what the picture can show or the tracer can record.
+    size: Math.max(2, Math.min(400, Math.round(number(cfg.size, fallback.size)))),
+    shape: pick(cfg.shape, ALGORITHM_SHAPES, fallback.shape),
+    seed: Math.max(0, Math.min(1e9, Math.round(number(cfg.seed, fallback.seed)))),
+    measure: flag(cfg.measure, true),
+    compareAll: flag(cfg.compareAll, true),
   };
 }
 

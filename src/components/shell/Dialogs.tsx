@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { bridge } from '../../core/bridge';
 import { EXAMPLES } from '../../core/examples';
 import { useStore } from '../../core/store';
-import { FUNCTION_GROUPS } from '../../core/math/functions';
+import { functionGroups } from '../../core/math/functions';
 import { CATEGORIES, MODES, type ModeCategory, type TabMode } from '../../core/types';
 import { IconChevronDown, IconClose, IconSearch } from '../ui/Icons';
 
@@ -196,7 +196,8 @@ export function ExamplesDialog({ onClose }: { onClose: () => void }) {
    * grouping was meant to remove — nearly a screenful of collapsed rows before
    * a single example is visible. One subject open at a time keeps the whole
    * dialog to a glance. */
-  const [openCategory, setOpenCategory] = useState<ModeCategory | null>('mathematics');
+  const requested = useStore((s) => s.examplesCategory);
+  const [openCategory, setOpenCategory] = useState<ModeCategory | null>(requested ?? 'mathematics');
 
   const byMode = useMemo(() => {
     const groups = new Map<TabMode, typeof EXAMPLES>();
@@ -310,14 +311,114 @@ export function ExamplesDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+/* The first thing a new arrival sees.
+ *
+ * Manifold opens on an empty graphing tab, which is an honest representation of
+ * what it is and a poor representation of what it does — nothing on that screen
+ * suggests there is a gas simulation or an amortisation schedule behind it. The
+ * examples were always the answer to "what is this for" and they were three
+ * clicks into a Help menu, which is where a new user never looks.
+ *
+ * So: one greeting, once per browser, offering the subjects directly. Every
+ * route out of it leads somewhere — a subject, the whole list, or the blank tab
+ * they already have — and none of them is a dead end that has to be undone.
+ */
+export function WelcomeDialog({ onClose }: { onClose: () => void }) {
+  const setDialog = useStore((s) => s.setDialog);
+
+  /* Counted rather than stated, so the number cannot drift away from the list
+   * the button opens. */
+  const counts = useMemo(() => {
+    const modeCategory = new Map(MODES.map((m) => [m.id, m.category]));
+    const totals = new Map<ModeCategory, number>();
+    for (const ex of EXAMPLES) {
+      const category = modeCategory.get(ex.mode);
+      if (category) totals.set(category, (totals.get(category) ?? 0) + 1);
+    }
+    return totals;
+  }, []);
+
+  const open = (category: ModeCategory | null) => {
+    // Replaces this dialog rather than stacking on it: setDialog holds one id.
+    setDialog('examples', category);
+  };
+
+  return (
+    <Modal
+      title="Welcome to Manifold"
+      subtitle="A graphing calculator and simulation studio. Everything runs here in the browser."
+      onClose={onClose}
+      width="max-w-2xl"
+    >
+      <div className="space-y-4">
+        <p className="text-xs leading-relaxed text-ink-dim">
+          New to Manifold? Check out what it can do with examples for each of the categories — each one
+          opens as a new tab you can take apart, with nothing to install and nothing to sign up for.
+        </p>
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          {CATEGORIES.map((category) => {
+            const total = counts.get(category.id) ?? 0;
+            if (!total) return null;
+            return (
+              <button
+                key={category.id}
+                type="button"
+                data-welcome-category={category.id}
+                onClick={() => open(category.id)}
+                className="rounded-lg border border-edge bg-surface-1 p-3 text-left transition-colors hover:border-accent-deep hover:bg-surface-3"
+              >
+                <span className="flex items-baseline gap-2">
+                  <span className="text-xs font-semibold text-ink">{category.name}</span>
+                  <span className="ml-auto shrink-0 rounded-full border border-edge px-1.5 py-0.5 text-2xs text-ink-faint">
+                    {total}
+                  </span>
+                </span>
+                <span className="mt-1 block text-2xs leading-relaxed text-ink-faint">{category.blurb}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-edge pt-3.5">
+          <button
+            type="button"
+            data-testid="welcome-examples"
+            onClick={() => open(null)}
+            className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white shadow transition-colors hover:bg-accent-deep"
+          >
+            Browse the examples
+          </button>
+          <button
+            type="button"
+            data-testid="welcome-dismiss"
+            onClick={onClose}
+            className="rounded-md border border-edge px-3 py-1.5 text-xs font-medium text-ink-dim transition-colors hover:bg-surface-3 hover:text-ink"
+          >
+            Start from a blank graph
+          </button>
+          <span className="ml-auto text-2xs text-ink-faint">Help ▸ Load an Example… reopens this list.</span>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export function FunctionsDialog({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
+  /* The reference describes the tab that is actually open. A page insisting
+     angles are in radians, in a tab where sin(90) is 1, would be worse than no
+     page at all. */
+  const angleMode = useStore((s) => s.activeTab().angleMode);
+  const groups = useMemo(() => functionGroups(angleMode), [angleMode]);
 
   return (
     <Modal
       title="Function reference"
-      subtitle="Everything the expression language understands. Angles are in radians."
+      subtitle={`Everything the expression language understands. This tab's angles are in ${
+        angleMode === 'deg' ? 'degrees' : 'radians'
+      }.`}
       onClose={onClose}
       width="max-w-3xl"
     >
@@ -333,7 +434,7 @@ export function FunctionsDialog({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="space-y-5">
-        {[...FUNCTION_GROUPS.entries()].map(([group, items]) => {
+        {[...groups.entries()].map(([group, items]) => {
           const filtered = items.filter(
             ({ name, spec }) =>
               !needle || name.toLowerCase().includes(needle) || spec.doc.toLowerCase().includes(needle),

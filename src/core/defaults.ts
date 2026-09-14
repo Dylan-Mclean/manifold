@@ -16,6 +16,7 @@ import {
   type QuantumConfig,
   type OptimisationConfig,
   type GeometryConfig,
+  type AlgorithmsConfig,
   type LoanConfig,
   type ReactionsConfig,
   type ThermoConfig,
@@ -24,6 +25,7 @@ import {
   type DynamicsConfig,
   type ExpressionItem,
   type ExpressionKind,
+  type AngleMode,
   type FieldsConfig,
   type FittingConfig,
   type LinAlgConfig,
@@ -532,6 +534,23 @@ export function defaultOptimisation(): OptimisationConfig {
   };
 }
 
+export function defaultAlgorithms(): AlgorithmsConfig {
+  return {
+    family: 'sort',
+    algorithmId: 'bubble',
+    language: 'python',
+    /* Empty rather than a copy of the catalogue's Python: a project saved today
+     * should pick up a later correction to a built-in algorithm, and only text
+     * the user has actually changed is worth storing. */
+    source: '',
+    size: 22,
+    shape: 'random',
+    seed: 7,
+    measure: true,
+    compareAll: true,
+  };
+}
+
 export function defaultLoan(): LoanConfig {
   /* A £500,000 balance at 2.5k a month, cheap for two months and then not.
    *
@@ -774,6 +793,7 @@ export function makeExpression(
   source = '',
   kind: ExpressionKind = 'function',
   index = 0,
+  angleMode: AngleMode = 'rad',
 ): ExpressionItem {
   return {
     id: uid('exp'),
@@ -781,7 +801,10 @@ export function makeExpression(
     source,
     source2: '',
     tMin: 0,
-    tMax: 2 * Math.PI,
+    /* A whole turn, said in the tab's own units. Only for a polar curve: `t` in
+     * a parametric one is a parameter, not an angle, and 2π is merely a
+     * conventional default there. */
+    tMax: kind === 'polar' && angleMode === 'deg' ? 360 : 2 * Math.PI,
     colour: SERIES_COLOURS[index % SERIES_COLOURS.length],
     visible: true,
     width: 2,
@@ -803,6 +826,9 @@ export function makeExpression(
  * density squashed into a hairline at the origin. */
 const VIEWPORT_BY_MODE: Record<TabMode, Viewport> = {
   graphing: { xMin: -10, xMax: 10, yMin: -6.25, yMax: 6.25 },
+  // Overwritten on every frame by the visualiser, which knows how many bars or
+  // how wide a map it is drawing; this is only what the first paint uses.
+  algorithms: { xMin: -0.5, xMax: 30.5, yMin: 0, yMax: 110 },
   statistics: { xMin: -4.2, xMax: 4.2, yMin: -0.045, yMax: 0.48 },
   'linear-algebra': { xMin: -5.6, xMax: 5.6, yMin: -3.5, yMax: 3.5 },
   'monte-carlo': { xMin: 0, xMax: 1, yMin: 0, yMax: 200 },
@@ -855,6 +881,11 @@ const TIMELINE_MAX_BY_MODE: Partial<Record<TabMode, number>> = {
   // long enough for the speed histogram to find its shape.
   reactions: defaultReactions().duration,
   thermodynamics: 30,
+  /* Not seconds of anything — the clock is mapped onto the step list, so this
+   * is how long a whole run takes to play at 1×. Thirty seconds is slow enough
+   * to follow a sort of twenty-odd elements and short enough that nobody waits
+   * for a graph search to finish; the speed control does the rest. */
+  algorithms: 30,
 };
 
 /**
@@ -921,6 +952,8 @@ export function makeTab(mode: TabMode = 'graphing', name?: string): TabState {
     showAxes: true,
     showCrosshair: true,
     squareAxes: false,
+    angleMode: 'rad',
+    angleTicks: false,
     statistics: defaultStatistics(),
     linalg: defaultLinAlg(),
     monteCarlo: defaultMonteCarlo(),
@@ -937,12 +970,14 @@ export function makeTab(mode: TabMode = 'graphing', name?: string): TabState {
     optimisation: defaultOptimisation(),
     reactions: defaultReactions(),
     geometry: defaultGeometry(),
+    algorithms: defaultAlgorithms(),
     loan: defaultLoan(),
     thermodynamics: defaultThermo(),
   };
 }
 
 const NAME_BY_MODE: Record<TabMode, string> = {
+  algorithms: 'Algorithm',
   optimisation: 'Optimise',
   reactions: 'Reaction',
   geometry: 'Figure',

@@ -6,6 +6,7 @@
  * entry is a pure numeric function of numbers.
  */
 
+import type { AngleMode } from '../types';
 import {
   betaFn,
   choose,
@@ -217,13 +218,64 @@ export const FUNCTIONS: Record<string, FnSpec> = Object.fromEntries([
 /** Names that must not be used as variables because they already mean something. */
 export const RESERVED = new Set([...Object.keys(FUNCTIONS), ...Object.keys(CONSTANTS)]);
 
-export const FUNCTION_GROUPS = (() => {
+// -------------------------------------------------------------------- angles
+
+const DEG = Math.PI / 180;
+
+/* Which functions actually take or return an angle.
+ *
+ * Only the circular ones. The hyperbolics are named after the same ratios but
+ * their argument is an area, not an angle — sinh(1) is sinh(1) in every
+ * calculator ever made, and converting it would be a silent wrong answer
+ * rather than a convenience. Splitting the list explicitly rather than
+ * matching on the name is what keeps `asinh` out of the second group.
+ */
+const TAKES_ANGLE = ['sin', 'cos', 'tan', 'csc', 'sec', 'cot'] as const;
+const RETURNS_ANGLE = ['asin', 'acos', 'atan', 'atan2'] as const;
+
+/**
+ * The same vocabulary with the circular functions working in degrees.
+ *
+ * Built once at module load by wrapping the radian implementations, so the two
+ * tables can never drift: adding a function to FUNCTIONS and forgetting this
+ * file gives you a function that works in both modes, not one that is missing
+ * from one of them.
+ *
+ * `sin(30 deg)` still works in either mode — `deg` is a constant, and in degree
+ * mode it multiplies by π/180 and then the wrapper divides it straight back
+ * out, which is the arithmetic saying the same thing twice rather than
+ * contradicting itself.
+ */
+export const DEGREE_FUNCTIONS: Record<string, FnSpec> = (() => {
+  const table: Record<string, FnSpec> = { ...FUNCTIONS };
+  for (const name of TAKES_ANGLE) {
+    const spec = FUNCTIONS[name];
+    const impl = spec.impl;
+    table[name] = { ...spec, impl: (x: number) => impl(x * DEG), doc: `${spec.doc.replace(' (radians)', '')} (degrees)` };
+  }
+  for (const name of RETURNS_ANGLE) {
+    const spec = FUNCTIONS[name];
+    const impl = spec.impl;
+    table[name] = { ...spec, impl: (...a: number[]) => impl(...a) / DEG, doc: `${spec.doc}, in degrees` };
+  }
+  return table;
+})();
+
+export const functionTable = (mode: AngleMode): Record<string, FnSpec> =>
+  mode === 'deg' ? DEGREE_FUNCTIONS : FUNCTIONS;
+
+/** The palette's grouping, for whichever vocabulary is in force. Both tables
+ *  are built at module load, so the degree listing costs nothing until it is
+ *  asked for and can never describe a function the compiler does not have. */
+export function functionGroups(mode: AngleMode = 'rad'): Map<string, { name: string; spec: FnSpec }[]> {
   const groups = new Map<string, { name: string; spec: FnSpec }[]>();
-  for (const [name, spec] of Object.entries(FUNCTIONS)) {
+  for (const [name, spec] of Object.entries(functionTable(mode))) {
     const list = groups.get(spec.group) ?? [];
     list.push({ name, spec });
     groups.set(spec.group, list);
   }
   for (const list of groups.values()) list.sort((a, b) => a.name.localeCompare(b.name));
   return groups;
-})();
+}
+
+export const FUNCTION_GROUPS = functionGroups('rad');

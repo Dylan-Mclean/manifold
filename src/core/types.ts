@@ -31,6 +31,7 @@ export type TabMode =
   | 'reactions'
   | 'thermodynamics'
   | 'geometry'
+  | 'algorithms'
   | 'loan';
 
 /* Subject areas, for the two-level pickers.
@@ -46,7 +47,17 @@ export type TabMode =
  * places it is filed under the subject a user would look in *first*, and
  * moving one is a single edit to its entry below.
  */
-export type ModeCategory = 'mathematics' | 'physics' | 'chemistry' | 'data' | 'finance';
+export type ModeCategory =
+  | 'mathematics'
+  | 'physics'
+  | 'chemistry'
+  | 'computer-science'
+  | 'data'
+  | 'finance';
+
+/** What the argument to sin/cos/tan means. Part of the document format, so it
+ *  lives here rather than in the maths library that consumes it. */
+export type AngleMode = 'rad' | 'deg';
 
 export interface CategoryInfo {
   id: ModeCategory;
@@ -69,6 +80,11 @@ export const CATEGORIES: CategoryInfo[] = [
     id: 'chemistry',
     name: 'Chemistry',
     blurb: 'The elements, reactions in time, and the gas laws from the particles up.',
+  },
+  {
+    id: 'computer-science',
+    name: 'Computer Science',
+    blurb: 'How a machine actually does it, one operation at a time, and what that costs.',
   },
   {
     id: 'data',
@@ -263,6 +279,16 @@ export const MODES: ModeInfo[] = [
     blurb: 'Compass and straightedge, conics from focus and directrix, transformations, and figures that hold together when you drag them.',
     surface: '2d',
     supportsTimeline: false,
+  },
+  {
+    id: 'algorithms',
+    category: 'computer-science',
+    name: 'Algorithms',
+    short: 'Algorithms',
+    blurb:
+      'Sorting, searching and pathfinding, animated one operation at a time, with the code beside them in five languages and the cost measured as it runs.',
+    surface: '2d',
+    supportsTimeline: true,
   },
   {
     id: 'thermodynamics',
@@ -731,6 +757,31 @@ export interface GeometryConfig {
   showConicDetail: boolean;
 }
 
+export interface AlgorithmsConfig {
+  family: import('./cs/algorithms').Family;
+  /** Which algorithm in that family, or 'custom' for code with no catalogue entry. */
+  algorithmId: string;
+  /** The listing on screen. Only Python is executed; see cs/algorithms.ts. */
+  language: import('./cs/algorithms').Language;
+  /**
+   * The Python actually run, when the user has edited it.
+   *
+   * Empty means "whatever the catalogue says", which is what keeps a saved
+   * project up to date with a later correction to a built-in algorithm. As soon
+   * as one character is changed the edited text is stored in full, because at
+   * that point it is the user's work and no longer ours to revise.
+   */
+  source: string;
+  /** Elements in the array, or nodes in the graph. */
+  size: number;
+  shape: import('./cs/datasets').ArrayShape;
+  seed: number;
+  /** Measure the cost at a ladder of sizes and fit a curve to it. */
+  measure: boolean;
+  /** Run every other algorithm in the family on the same input, for the table. */
+  compareAll: boolean;
+}
+
 export interface LoanConfig {
   view: 'balance' | 'monthly' | 'cumulative' | 'schedule';
   world: import('./finance/loan').LoanWorld;
@@ -845,6 +896,29 @@ export interface TabState {
   showCrosshair: boolean;
   /** Lock the y scale to the x scale so circles look circular. */
   squareAxes: boolean;
+  /**
+   * What an angle means in this tab's expressions.
+   *
+   * Per tab rather than per application, because it is a property of the work:
+   * a saved project that plots sin(x) over 0…360 has to keep meaning that when
+   * somebody else opens it, and a global preference would make the same file
+   * render two different curves on two different machines.
+   *
+   * Only the circular functions are affected, and only in the expression
+   * language. Geometry's angle readouts, the optics angles and the rotation
+   * sliders are in degrees because degrees are what those want, and they do not
+   * consult this.
+   */
+  angleMode: AngleMode;
+  /**
+   * Put the x-axis ticks on angle boundaries — multiples of π in radian mode,
+   * of 30°/45°/90° in degree mode.
+   *
+   * Separate from `angleMode` because it answers a different question. Radians
+   * are the default everywhere and most plots in them are not trigonometric;
+   * marking the axis of y = x² in multiples of π would be worse than useless.
+   */
+  angleTicks: boolean;
   statistics: StatisticsConfig;
   linalg: LinAlgConfig;
   monteCarlo: MonteCarloConfig;
@@ -862,6 +936,7 @@ export interface TabState {
   reactions: ReactionsConfig;
   thermodynamics: ThermoConfig;
   geometry: GeometryConfig;
+  algorithms: AlgorithmsConfig;
   loan: LoanConfig;
 }
 

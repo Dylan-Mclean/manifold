@@ -131,9 +131,18 @@ export function buildGraphScene(opts: BuildOptions): GraphResult {
           errors.push({ id: expr.id, message: error });
           return;
         }
+        /* Two separate conversions, and conflating them is the trap.
+         *
+         * `radial` is the user's expression: it is handed θ in whatever units
+         * this tab works in, because that is what the cos(θ) *inside* it
+         * expects. The mapping to Cartesian is the plotter's own arithmetic and
+         * is always in radians, whatever the tab says. Getting this wrong draws
+         * a cardioid wound 57 times round the origin, which looks like a
+         * sampling bug rather than a units one. */
+        const toRadians = scope.angleMode === 'deg' ? Math.PI / 180 : 1;
         const segments = sampleParametric(
-          (a) => radial(a) * Math.cos(a),
-          (a) => radial(a) * Math.sin(a),
+          (a) => radial(a) * Math.cos(a * toRadians),
+          (a) => radial(a) * Math.sin(a * toRadians),
           expr.tMin,
           expr.tMax,
           view,

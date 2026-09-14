@@ -20,7 +20,8 @@
  */
 
 import { parse, type MathNode } from 'mathjs';
-import { CONSTANTS, FUNCTIONS } from './functions';
+import { CONSTANTS, FUNCTIONS, functionTable } from './functions';
+import type { AngleMode } from '../types';
 
 /** A compiled expression: reads its variables from the supplied slot array. */
 export type Evaluator = (slots: number[]) => number;
@@ -36,6 +37,9 @@ export interface CompileOptions {
   slots: SlotTable;
   /** User-defined functions available to the expression. */
   functions?: Map<string, UserFunction>;
+  /** Whether sin/cos/tan take degrees and asin/acos/atan return them. Radians
+   *  by default, so nothing that does not ask changes behaviour. */
+  angleMode?: AngleMode;
 }
 
 export class ExpressionError extends Error {
@@ -242,6 +246,10 @@ const MAX_USER_FN_DEPTH = 64;
 export function compile(node: MathNode, options: CompileOptions): Evaluator {
   const { slots } = options;
   const userFns = options.functions ?? new Map<string, UserFunction>();
+  /* Resolved once per compile, not per call: the angle mode is fixed for the
+   * life of a compiled expression, so the cost belongs here rather than in the
+   * plotting loop. */
+  const builtins = functionTable(options.angleMode ?? 'rad');
   let depth = 0;
 
   const build = (n: MathNode, locals: Map<string, number> | null): Evaluator => {
@@ -341,7 +349,7 @@ export function compile(node: MathNode, options: CompileOptions): Evaluator {
           };
         }
 
-        const spec = FUNCTIONS[name];
+        const spec = builtins[name];
         if (!spec) throw new ExpressionError(`Unknown function: ${name}`);
         if (args.length < spec.min || args.length > spec.max) {
           const want =

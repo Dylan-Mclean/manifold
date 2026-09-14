@@ -71,7 +71,7 @@ const RESPONSES: { value: FilterResponse; label: string }[] = [
 /** The samples the whole mode works from. */
 function useSamples(tab: TabState): { t: Float64Array; y: Float64Array; error: string | null } {
   const cfg = tab.signals;
-  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t);
+  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t, tab.angleMode);
 
   return useMemo(() => {
     if (cfg.useData && cfg.data.length > 1) {

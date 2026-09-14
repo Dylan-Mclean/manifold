@@ -152,6 +152,21 @@ export function writeAutosave(project: ProjectFile): boolean {
   }
 }
 
+/**
+ * Whether a stored session exists, without paying to deserialise it.
+ *
+ * The greeting needs to know only whether this browser has been used before,
+ * and parsing a megabyte of project to answer a yes/no question would put that
+ * cost on the first paint of every load.
+ */
+export function hasAutosave(): boolean {
+  try {
+    return localStorage.getItem(AUTOSAVE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function readAutosave(): RestoredSession | null {
   try {
     const raw = localStorage.getItem(AUTOSAVE_KEY);

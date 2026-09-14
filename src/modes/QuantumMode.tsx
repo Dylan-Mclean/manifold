@@ -829,7 +829,7 @@ export function QuantumSurface({ tab }: { tab: TabState }) {
 
   // The free-form V(x) shares the expression engine with every other mode, so
   // sliders and definitions in this tab work inside it too.
-  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t);
+  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t, tab.angleMode);
   const extra = useMemo(() => {
     if (!world.expression.trim()) return undefined;
     const { fn, error } = scope.compile1(world.expression, 'x');

@@ -36,6 +36,7 @@ import type {
   FittingConfig,
   LinAlgConfig,
   MechanicsConfig,
+  ModeCategory,
   MonteCarloConfig,
   Parameter,
   ProjectFile,
@@ -43,6 +44,7 @@ import type {
   SignalsConfig,
   OptimisationConfig,
   GeometryConfig,
+  AlgorithmsConfig,
   LoanConfig,
   ReactionsConfig,
   ThermoConfig,
@@ -55,7 +57,7 @@ import type {
 
 const UNDO_LIMIT = 80;
 
-export type DialogId = 'about' | 'shortcuts' | 'examples' | 'functions' | 'share' | null;
+export type DialogId = 'about' | 'shortcuts' | 'examples' | 'functions' | 'share' | 'welcome' | null;
 
 export interface Toast {
   id: string;
@@ -72,6 +74,10 @@ interface AppState {
   redoStack: string[];
   toasts: Toast[];
   dialog: DialogId;
+  /** Which subject the examples dialog should open on. Set when something else
+   *  sends the person there — the welcome greeting offers a subject each — so
+   *  they land on the list they asked for rather than on the default one. */
+  examplesCategory: ModeCategory | null;
   /** Whether the "new tab" mode picker is showing. In the store rather than in
    *  TabStrip's own state so the native Tab menu and ⌘T can open it too. */
   modePickerOpen: boolean;
@@ -167,6 +173,7 @@ interface AppState {
   setOptimisation: (patch: Partial<OptimisationConfig>) => void;
   setReactions: (patch: Partial<ReactionsConfig>) => void;
   setGeometry: (patch: Partial<GeometryConfig>) => void;
+  setAlgorithms: (patch: Partial<AlgorithmsConfig>) => void;
   setLoan: (patch: Partial<LoanConfig>) => void;
   setThermo: (patch: Partial<ThermoConfig>) => void;
 
@@ -174,7 +181,7 @@ interface AppState {
   setSidebar: (patch: { width?: number; collapsed?: boolean }) => void;
   pushToast: (t: Omit<Toast, 'id'>) => void;
   dismissToast: (id: string) => void;
-  setDialog: (d: DialogId) => void;
+  setDialog: (d: DialogId, examplesCategory?: ModeCategory | null) => void;
   setModePickerOpen: (open: boolean) => void;
   setBusy: (b: { label: string; progress: number } | null) => void;
 }
@@ -201,6 +208,7 @@ export const useStore = create<AppState>((set, get) => ({
   redoStack: [],
   toasts: [],
   dialog: null,
+  examplesCategory: null,
   modePickerOpen: false,
   busy: null,
 
@@ -214,8 +222,13 @@ export const useStore = create<AppState>((set, get) => ({
   newProject: () =>
     set({ project: makeProject(), filePath: null, dirty: false, undoStack: [], redoStack: [] }),
 
+  /* `dialog: null` because a whole project arriving replaces what any open
+   * dialog was talking about. It matters at startup: the first-run greeting is
+   * decided synchronously at mount, while a shared link or a restored session
+   * resolves a moment later, and a greeting left sitting over somebody's
+   * restored work reads as the app having failed to open it. */
   loadProject: (project, path) =>
-    set({ project, filePath: path, dirty: false, undoStack: [], redoStack: [] }),
+    set({ project, filePath: path, dirty: false, undoStack: [], redoStack: [], dialog: null }),
 
   setFilePath: (path) => set({ filePath: path }),
 
@@ -355,7 +368,7 @@ export const useStore = create<AppState>((set, get) => ({
     set((s) => ({
       project: replaceTab(s.project, s.project.activeTabId, (t) => ({
         ...t,
-        expressions: [...t.expressions, makeExpression(source, kind, t.expressions.length)],
+        expressions: [...t.expressions, makeExpression(source, kind, t.expressions.length, t.angleMode)],
       })),
       dirty: true,
     }));
@@ -694,6 +707,15 @@ export const useStore = create<AppState>((set, get) => ({
       dirty: true,
     })),
 
+  setAlgorithms: (patch) =>
+    set((s) => ({
+      project: replaceTab(s.project, s.project.activeTabId, (t) => ({
+        ...t,
+        algorithms: { ...t.algorithms, ...patch },
+      })),
+      dirty: true,
+    })),
+
   setReactions: (patch) =>
     set((s) => ({
       project: replaceTab(s.project, s.project.activeTabId, (t) => ({
@@ -739,7 +761,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
-  setDialog: (d) => set({ dialog: d }),
+  setDialog: (d, examplesCategory = null) => set({ dialog: d, examplesCategory }),
 
   setModePickerOpen: (open) => set({ modePickerOpen: open }),
 

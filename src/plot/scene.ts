@@ -185,6 +185,57 @@ export function formatPi(v: number, step: number): string {
   return formatTick(v, step);
 }
 
+/**
+ * Ticks on angle boundaries rather than on decimal ones.
+ *
+ * `niceTicks` chooses from the 1/2/2.5/5 family, which is right for almost
+ * every axis and wrong for the one showing an angle: a sine wave then gets
+ * marked at 1, 2, 3 — numbers with no relationship to anything the curve does.
+ * What matters on that axis are the quarter turns, so the step is chosen from a
+ * ladder of angle fractions instead, and the target tick count decides which
+ * rung.
+ *
+ * The unit is π in radian mode and 1° in degree mode, so one ladder serves
+ * both: `[1/12, 1/6, 1/4, 1/3, 1/2, 1, 2, 4]` × π is π/12 … 4π, and the same
+ * list × 180 is 15° … 720°.
+ */
+const ANGLE_STEPS = [1 / 12, 1 / 6, 1 / 4, 1 / 3, 1 / 2, 1, 2, 4, 8, 16, 32] as const;
+
+export function angleTicks(min: number, max: number, unit: number, target = 8): { major: number[]; step: number } {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return { major: [], step: unit };
+  const want = (max - min) / Math.max(2, target);
+  let step = ANGLE_STEPS[ANGLE_STEPS.length - 1] * unit;
+  for (const s of ANGLE_STEPS) {
+    if (s * unit >= want) {
+      step = s * unit;
+      break;
+    }
+  }
+  const major: number[] = [];
+  const first = Math.ceil(min / step - 1e-9);
+  const last = Math.floor(max / step + 1e-9);
+  /* A bounded loop rather than one accumulating `+= step`: a viewport panned a
+   * long way from the origin makes `last - first` large, and a runaway here is
+   * a frozen tab rather than a wrong label. */
+  if (last - first > 400) return niceTicks(min, max, target);
+  // `0 * step` where the multiplier came out of Math.ceil is negative zero,
+  // which compares equal to 0 but prints as -0 and sorts oddly. Pinned here so
+  // no consumer has to know.
+  for (let k = first; k <= last; k += 1) major.push(k === 0 ? 0 : k * step);
+  return { major, step };
+}
+
+/** Formats as a whole number of degrees, for an angle axis in degree mode. */
+export function formatDegrees(v: number, step: number): string {
+  const rounded = Math.round(v / step) * step;
+  if (Math.abs(rounded) < 1e-9) return '0°';
+  const decimals = decimalsFor(step);
+  // Only ever strip zeros that sit after a decimal point — unconditionally
+  // would turn 180° into 18°, which is the same trap formatTick documents.
+  const text = rounded.toFixed(decimals);
+  return `${decimals > 0 ? text.replace(/\.?0+$/, '') || '0' : text}°`;
+}
+
 // ------------------------------------------------------------------ transform
 
 export interface PlotBox {

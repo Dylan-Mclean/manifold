@@ -86,7 +86,7 @@ export function CalculusPanel({ tab }: { tab: TabState }) {
 
 function FunctionPanel({ tab, cfg }: { tab: TabState; cfg: CalculusConfig }) {
   const setCalculus = useStore((s) => s.setCalculus);
-  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t);
+  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t, tab.angleMode);
   const known = useMemo(() => new Set([...KNOWN, ...tab.parameters.map((p) => p.name)]), [tab.parameters]);
 
   const analysis = useMemo(() => {
@@ -493,7 +493,7 @@ export function CalculusSurface({ tab }: { tab: TabState }) {
   const setCalculus = useStore((s) => s.setCalculus);
   const plotRef = usePlot2DRef();
   const cfg = tab.calculus;
-  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t);
+  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t, tab.angleMode);
 
   const scene = useMemo<PlotScene>(() => {
     const view = { ...tab.viewport, width: 1200, height: 700 };
@@ -1037,7 +1037,7 @@ function findEquilibria(
 
 export function calculusCsv(tab: TabState): string | null {
   const cfg = tab.calculus;
-  const scope = new EvalScope();
+  const scope = new EvalScope({}, tab.angleMode);
   for (const p of tab.parameters) scope.set(p.name, p.value);
   scope.set('time', tab.timeline.t);
 

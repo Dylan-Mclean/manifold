@@ -1438,6 +1438,69 @@ export const EXAMPLES: Example[] = [
     },
   },
 
+  // --------------------------------------------------------------- algorithms
+
+  {
+    id: 'quicksort-worst-case',
+    mode: 'algorithms',
+    title: 'The input quicksort cannot handle',
+    blurb:
+      'Quicksort on an already-sorted array. Taking the last element as the pivot peels off one element per partition, and the fit falls from n log n to n².',
+    build: () => {
+      const tab = makeTab('algorithms', 'Quicksort');
+      tab.algorithms = { ...tab.algorithms, family: 'sort', algorithmId: 'quick', shape: 'sorted', size: 26 };
+      return tab;
+    },
+  },
+  {
+    id: 'insertion-on-nearly-sorted',
+    mode: 'algorithms',
+    title: 'Why the fast sorts fall back to insertion sort',
+    blurb:
+      'Insertion sort on nearly-ordered data. Its cost is the number of inversions rather than the size of the array, so here it beats every n log n sort in the table beside it.',
+    build: () => {
+      const tab = makeTab('algorithms', 'Insertion');
+      tab.algorithms = { ...tab.algorithms, family: 'sort', algorithmId: 'insertion', shape: 'nearly', size: 36 };
+      return tab;
+    },
+  },
+  {
+    id: 'astar-against-dijkstra',
+    mode: 'algorithms',
+    title: 'What A*’s heuristic actually buys',
+    blurb:
+      'A* on a road network. The route is identical to Dijkstra’s — the heuristic never overestimates — but far fewer junctions are settled. Switch between the two and watch the blue spread.',
+    build: () => {
+      const tab = makeTab('algorithms', 'A*');
+      tab.algorithms = { ...tab.algorithms, family: 'path', algorithmId: 'astar', size: 40, seed: 11 };
+      return tab;
+    },
+  },
+  {
+    id: 'breadth-first-is-not-cheapest',
+    mode: 'algorithms',
+    title: 'Fewest streets is not the same as shortest',
+    blurb:
+      'Breadth-first search finds the route with the fewest junctions on it, which on a map with distances is usually not the cheapest one. Compare the route cost with Dijkstra’s.',
+    build: () => {
+      const tab = makeTab('algorithms', 'Breadth-first');
+      tab.algorithms = { ...tab.algorithms, family: 'path', algorithmId: 'bfs', size: 40, seed: 11 };
+      return tab;
+    },
+  },
+  {
+    id: 'interpolation-beats-binary',
+    mode: 'algorithms',
+    title: 'Looking up a name in a phone book',
+    blurb:
+      'Interpolation search guesses where a value should be from how far along the range it sits. On evenly spread data it beats binary search; try it on "Few distinct values" and watch it collapse.',
+    build: () => {
+      const tab = makeTab('algorithms', 'Interpolation');
+      tab.algorithms = { ...tab.algorithms, family: 'search', algorithmId: 'interpolation', size: 64 };
+      return tab;
+    },
+  },
+
   // --------------------------------------------------------------------- loan
 
   {

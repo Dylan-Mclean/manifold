@@ -12,17 +12,25 @@ import { Sidebar } from './components/shell/Sidebar';
 import { TitleBar } from './components/shell/TitleBar';
 import { StatusBar } from './components/shell/StatusBar';
 import { Toasts } from './components/shell/Toasts';
-import { AboutDialog, ExamplesDialog, FunctionsDialog, ShortcutsDialog } from './components/shell/Dialogs';
+import {
+  AboutDialog,
+  ExamplesDialog,
+  FunctionsDialog,
+  ShortcutsDialog,
+  WelcomeDialog,
+} from './components/shell/Dialogs';
 import { DiscardDialog } from './components/shell/DiscardDialog';
 import { ShareDialog } from './components/shell/ShareDialog';
 import { useUnloadGuard, useWebAccelerators } from './components/shell/MenuBar';
 import {
   clearSharePayload,
   decodeProject,
+  hasAutosave,
   pendingSharePayload,
   readAutosave,
   writeAutosave,
 } from './core/share';
+import { hasSeenWelcome, markWelcomeSeen } from './core/firstRun';
 
 export default function App() {
   return (
@@ -44,6 +52,7 @@ function Workspace() {
   useMenuCommands({ save, open, newProject, exportPng, exportCsv });
   useKeyboardShortcuts();
   useStartupProject();
+  useWelcome();
   useAutosave();
   useWebAccelerators();
   useUnloadGuard();
@@ -77,6 +86,7 @@ function Workspace() {
       {dialog === 'examples' && <ExamplesDialog onClose={() => setDialog(null)} />}
       {dialog === 'functions' && <FunctionsDialog onClose={() => setDialog(null)} />}
       {dialog === 'share' && <ShareDialog onClose={() => setDialog(null)} />}
+      {dialog === 'welcome' && <WelcomeDialog onClose={() => setDialog(null)} />}
       <DiscardDialog />
     </div>
   );
@@ -141,6 +151,34 @@ function useStartupProject(): void {
       message: 'Picked up where you left off',
       detail: 'Your work is kept in this browser. Save a file to keep it anywhere else.',
     });
+  }, []);
+}
+
+/* ----------------------------------------------------------------- greeting
+ *
+ * Shown once per browser, and only to somebody who has genuinely just arrived.
+ * Three things disqualify a load, and each is checked for its *presence* rather
+ * than its result, so the decision is synchronous and cannot race the loaders
+ * in useStartupProject above:
+ *
+ *   a share link — they came for one specific thing and a greeting is in the way;
+ *   a stored session — they have been here, whatever the flag says;
+ *   a file already open — the desktop app opening a document it was handed.
+ *
+ * The flag is set when the greeting opens rather than when it is dismissed. It
+ * has been delivered at that point; re-asking on every load until somebody
+ * clicks a button is nagging, and Help ▸ Load an Example… is the way back.
+ */
+function useWelcome(): void {
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current) return;
+    done.current = true;
+    if (hasSeenWelcome() || pendingSharePayload() || hasAutosave()) return;
+    const state = useStore.getState();
+    if (state.filePath) return;
+    markWelcomeSeen();
+    state.setDialog('welcome');
   }, []);
 }
 

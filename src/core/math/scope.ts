@@ -24,6 +24,7 @@ import {
   type UserFunction,
 } from './compile';
 import { FUNCTIONS } from './functions';
+import type { AngleMode } from '../types';
 
 export interface CompiledFn0 {
   fn: () => number;
@@ -47,7 +48,13 @@ export class EvalScope {
   private frame: number[] = [];
   private readonly values = new Map<string, number>();
 
-  constructor(initial: Record<string, number> = {}) {
+  /** Whether trigonometry in this scope works in degrees. Fixed for the life of
+   *  the scope: a scope is rebuilt when the setting changes, which is simpler
+   *  than invalidating every closure already handed out. */
+  readonly angleMode: AngleMode;
+
+  constructor(initial: Record<string, number> = {}, angleMode: AngleMode = 'rad') {
+    this.angleMode = angleMode;
     for (const [k, v] of Object.entries(initial)) this.set(k, v);
   }
 
@@ -105,7 +112,11 @@ export class EvalScope {
   }
 
   private build(source: string): Evaluator {
-    const ev = compileSource(source, { slots: this.slots, functions: this.functions });
+    const ev = compileSource(source, {
+      slots: this.slots,
+      functions: this.functions,
+      angleMode: this.angleMode,
+    });
     this.sync();
     return ev;
   }

@@ -123,6 +123,41 @@ function step(label) {
   await page.waitForSelector('#root > div', { timeout: 30000 });
   await page.waitForTimeout(1200);
 
+  /* The first-run greeting covers the workspace, so it has to be answered
+   * before anything else can be clicked. Checked here rather than merely
+   * dismissed: on the desktop build it is the only thing that runs at startup,
+   * and a greeting that fails to open is as much a bug as one that will not
+   * close. */
+  process.stdout.write('\nFirst run\n');
+  {
+    /* The Electron user-data directory outlives the run, so by the second one
+     * this browser has been greeted and the honest answer is "no greeting".
+     * Clearing both keys and reloading makes every run the first run — and the
+     * autosave has to go with the flag, since a stored session suppresses the
+     * greeting on its own. */
+    await page.evaluate(() => {
+      try {
+        localStorage.removeItem('manifold.welcome.v1');
+        localStorage.removeItem('manifold.session.v1');
+      } catch {
+        /* Nothing stored, nothing to clear. */
+      }
+    });
+    await page.reload();
+    await page.waitForSelector('#root > div', { timeout: 20000 });
+    await page.waitForTimeout(1200);
+
+    const welcome = page.locator('[data-testid="welcome-dismiss"]');
+    const greeted = (await welcome.count()) === 1;
+    check('a new install is greeted', greeted);
+    if (greeted) {
+      await page.screenshot({ path: path.join(SHOT_DIR, '00-welcome.png') });
+      await welcome.click();
+      await page.waitForTimeout(400);
+      check('and the greeting closes', (await welcome.count()) === 0);
+    }
+  }
+
   process.stdout.write('\nShell\n');
   check('window has a title', (await page.title()).includes('Manifold'));
   check('the app mounted', (await page.locator('#root > div').count()) === 1);
@@ -703,6 +738,88 @@ function step(label) {
     check('no error boundary', !/could not start/i.test(after));
   }
   await page.screenshot({ path: path.join(SHOT_DIR, '24-geometry.png') });
+
+  /* ---- the algorithms mode.
+   *
+   * The unit tests prove the algorithms are right and the counts are exact.
+   * What only the running app can show is that the three panes agree with each
+   * other: that the code on screen is the code being counted, that switching
+   * language changes the listing without changing the run, and — the one that
+   * matters most — that a program the user breaks reports where, rather than
+   * showing a blank picture. */
+  step('Algorithms');
+  await selectMode(page, 'algorithms');
+  await page.waitForTimeout(1600);
+
+  {
+    const text = await page.locator('body').innerText();
+    check('it opens on sorting', /Put the array in ascending order/i.test(text), text.slice(0, 200));
+    check('with the quoted complexity beside it', /Θ\(n²\)/.test(text), 'no complexity quoted');
+    const content = await canvasHasContent(page);
+    check('the bars are drawn', content.ok, content.reason);
+
+    // Every algorithm in the family, measured on this same input.
+    const rows = await page.locator('[data-compare-row]').count();
+    check('all nine sorts are compared on the same input', rows === 9, `${rows} rows`);
+
+    /* Selection sort cannot finish early, so its comparison count is fixed by
+     * n alone: n(n−1)/2 for the scan plus n for the swap test. The default is
+     * 22 elements, so 231 + 22 = 253 — a closed form, checked through the whole
+     * app rather than against the library directly. */
+    const selection = await page.locator('[data-compare-row="selection"]').innerText();
+    check(
+      'selection sort reports exactly n(n−1)/2 + n comparisons',
+      /\b253\b/.test(selection),
+      selection.replace(/\s+/g, ' '),
+    );
+
+    // The listing must change with the language, and the Python must be the
+    // one that says it runs.
+    const pythonSource = await page.locator('[data-testid="algorithm-source"]').inputValue();
+    check('the Python is editable and is the real thing', /def sort\(a\)/.test(pythonSource), pythonSource.slice(0, 60));
+    await page.selectOption('select >> nth=1', 'c');
+    await page.waitForTimeout(600);
+    const cText = await page.locator('body').innerText();
+    check('switching to C shows a translation', /void sort\(int a\[\]/.test(cText) || /int a\[\]/.test(cText));
+    check('and says which one actually runs', /Only the Python runs/i.test(cText));
+    check('with no alignment markers leaking through', !/\/\/@\d/.test(cText));
+    await page.selectOption('select >> nth=1', 'python');
+    await page.waitForTimeout(600);
+
+    // Custom code: break it and the mode must say where.
+    const editor = page.locator('[data-testid="algorithm-source"]');
+    await editor.fill('a[0] = 1\nb = nonsense_name\n');
+    await editor.blur();
+    await page.waitForTimeout(900);
+    const broken = await page.locator('body').innerText();
+    check(
+      'a broken program reports the line rather than going blank',
+      /Line 2/.test(broken) && /nonsense_name/.test(broken),
+      broken.slice(0, 300),
+    );
+
+    // And a working custom program is measured like any other.
+    await editor.fill('n = len(a)\nfor i in range(n):\n    for j in range(n - 1):\n        if a[j] > a[j + 1]:\n            a[j], a[j + 1] = a[j + 1], a[j]\n');
+    await editor.blur();
+    await page.waitForTimeout(1200);
+    const custom = await page.locator('body').innerText();
+    check('custom code runs and is fitted', /This is your code/i.test(custom) && /Best fit|Consistent with/i.test(custom), custom.slice(0, 300));
+    check('and its quadratic shape is recognised', /O\(n²\)/.test(custom), custom.slice(0, 400));
+    await page.screenshot({ path: path.join(SHOT_DIR, '26-algorithms-custom.png') });
+
+    // Back to a catalogue algorithm, then over to the map.
+    await page.click('button[data-algorithm="merge"]');
+    await page.waitForTimeout(900);
+    await page.selectOption('select >> nth=0', 'path');
+    await page.waitForTimeout(1600);
+    await page.click('button[data-algorithm="dijkstra"]');
+    await page.waitForTimeout(1600);
+    const pathText = await page.locator('body').innerText();
+    check('pathfinding reports a route cost', /Route cost/.test(pathText), pathText.slice(0, 200));
+    check('and settles junctions as it goes', /Junctions settled/.test(pathText));
+    check('no error boundary', !/could not start/i.test(pathText));
+  }
+  await page.screenshot({ path: path.join(SHOT_DIR, '26-algorithms.png') });
 
   step('Loan interest');
   await selectMode(page, 'loan');

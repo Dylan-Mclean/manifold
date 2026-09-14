@@ -62,6 +62,18 @@ function serve() {
     executablePath: process.env.MANIFOLD_CHROMIUM || undefined,
   });
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  /* The first-run greeting would sit over every screenshot this tool takes, so
+   * it is marked as already seen before the app's own scripts run. --welcome
+   * opts back in, for photographing the greeting itself. */
+  if (!argv.includes('--welcome')) {
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('manifold.welcome.v1', '1');
+      } catch {
+        /* Nothing stored means the greeting suppresses itself anyway. */
+      }
+    });
+  }
   await page.goto(`http://localhost:${port}/`);
   await page.waitForSelector('canvas');
 

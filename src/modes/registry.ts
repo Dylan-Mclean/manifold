@@ -26,6 +26,7 @@ import { OptimisationPanel, OptimisationSurface, optimisationCsv } from './Optim
 import { ReactionsPanel, ReactionsSurface, reactionsCsv } from './ReactionsMode';
 import { ThermodynamicsPanel, ThermodynamicsSurface, thermoCsv } from './ThermodynamicsMode';
 import { GeometryPanel, GeometrySurface, geometryCsv } from './GeometryMode';
+import { AlgorithmsPanel, AlgorithmsSurface, algorithmsCsv } from './AlgorithmsMode';
 import { LoanPanel, LoanSurface, loanCsv } from './LoanMode';
 
 export interface ModeModule {
@@ -54,5 +55,6 @@ export const MODE_REGISTRY: Record<TabMode, ModeModule> = {
   reactions: { Panel: ReactionsPanel, Surface: ReactionsSurface, toCsv: reactionsCsv },
   thermodynamics: { Panel: ThermodynamicsPanel, Surface: ThermodynamicsSurface, toCsv: thermoCsv },
   geometry: { Panel: GeometryPanel, Surface: GeometrySurface, toCsv: geometryCsv },
+  algorithms: { Panel: AlgorithmsPanel, Surface: AlgorithmsSurface, toCsv: algorithmsCsv },
   loan: { Panel: LoanPanel, Surface: LoanSurface, toCsv: loanCsv },
 };

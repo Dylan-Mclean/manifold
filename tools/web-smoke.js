@@ -148,6 +148,43 @@ async function main() {
   await page.waitForSelector('#root > div', { timeout: 30000 });
   await page.waitForTimeout(1500);
 
+  /* ---- the greeting.
+   *
+   * First thing a new arrival sees, so it is the first thing checked. It has to
+   * appear unprompted, offer every subject, lead into the examples, and then
+   * never appear again on this browser — a greeting that returns after being
+   * answered is worse than none. */
+  step('First run');
+  {
+    const welcome = page.locator('[data-testid="welcome-examples"]');
+    check('a new visitor is greeted', (await welcome.count()) === 1);
+    const greeting = await page.locator('[role="dialog"]').innerText();
+    check(
+      'and told what the examples are for',
+      /New to Manifold\?/i.test(greeting) && /examples for each of the categories/i.test(greeting),
+      greeting.slice(0, 160),
+    );
+    const cards = await page.locator('[data-welcome-category]').count();
+    /* A floor rather than an exact count: the number of subjects grows as the
+       app does, and a test that has to be edited every time one is added is a
+       test nobody reads. That each card leads to its own subject's list is
+       checked below, and that is the part that can actually break. */
+    check('several subjects are offered', cards >= 5, `${cards} subjects`);
+    await page.screenshot({ path: path.join(SHOT_DIR, '00-welcome.png') });
+
+    // A subject card must land on that subject's list, not on the default one.
+    await page.click('[data-welcome-category="chemistry"]');
+    await page.waitForTimeout(500);
+    check(
+      'a subject card opens the examples there',
+      (await page.locator('[data-example-category="chemistry"]').getAttribute('aria-expanded')) === 'true',
+      'chemistry not expanded',
+    );
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    check('the greeting does not come back behind it', (await welcome.count()) === 0);
+  }
+
   step('It loads at all');
   check('the page has a title', (await page.title()).includes('Manifold'));
   check('the app mounted', (await page.locator('#root > div').count()) === 1);
@@ -205,7 +242,7 @@ async function main() {
   await page.keyboard.press('Escape');
 
   step('Every mode opens');
-  for (const id of ['statistics', 'linear-algebra', 'monte-carlo', 'calculus', 'dynamics', 'fields', 'fitting', 'circuits', 'quantum', 'chemistry', 'waves', 'signals', 'optimisation', 'reactions', 'thermodynamics', 'geometry', 'loan']) {
+  for (const id of ['statistics', 'linear-algebra', 'monte-carlo', 'calculus', 'dynamics', 'fields', 'fitting', 'circuits', 'quantum', 'chemistry', 'waves', 'signals', 'optimisation', 'reactions', 'thermodynamics', 'geometry', 'algorithms', 'loan']) {
     await selectMode(page, id);
     const result = await canvasHasContent(page);
     check(`${id} renders`, result.ok, result.reason);
@@ -282,6 +319,24 @@ async function main() {
      * asserting is not that the dialog opens but that every mode has a group
      * with a usable number in it — a mode whose heading is there and whose
      * list is empty is exactly what an unnoticed regression looks like. */
+    /* Counted before the dialog opens, because the two overlays cannot be on
+       screen at once. Gathered the way a person finds a mode — open each
+       subject in turn — so it stays true as modes are added or moved, which a
+       number written into this file would not. */
+    let pickerModes = 0;
+    await page.click('[data-testid="new-tab"]');
+    await page.waitForTimeout(300);
+    const pickerSubjects = await page.locator('[data-category]').count();
+    for (const category of await page.locator('[data-category]').all()) {
+      if ((await category.getAttribute('aria-expanded')) !== 'true') {
+        await category.click();
+        await page.waitForTimeout(90);
+      }
+      pickerModes += await page.locator('button[data-mode]').count();
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+
     await page.click('button[data-menu="Help"]');
     await page.click('button[data-command="help.examples"]');
     await page.waitForSelector('[data-example-group]', { timeout: 8000 });
@@ -292,7 +347,15 @@ async function main() {
     const categoryIds = await page.locator('[data-example-category]').evaluateAll((els) =>
       els.map((e) => e.getAttribute('data-example-category')),
     );
-    check('there is a group for every subject', categoryIds.length === 5, `${categoryIds.length} subjects`);
+    /* Counted against the mode picker rather than against a number written
+       here: a hardcoded total is a test that fails every time a subject or a
+       mode is added, which trains everyone to update it without reading it.
+       What is worth asserting is that the two lists agree. */
+    check(
+      'there is a group for every subject the picker offers',
+      categoryIds.length === pickerSubjects && categoryIds.length > 0,
+      `${categoryIds.length} example subjects, ${pickerSubjects} in the picker`,
+    );
     check(
       'and no examples are on show before a subject is opened',
       (await page.locator('button[data-example]').count()) === 0,
@@ -334,7 +397,11 @@ async function main() {
         await collapse(`[data-example-group="${mode}"]`);
       }
     }
-    check('there is a group for every mode', groups === 19, `${groups} groups`);
+    check(
+      'there is a group for every mode',
+      groups === pickerModes && groups > 0,
+      `${groups} example groups, ${pickerModes} modes`,
+    );
     check('every mode has at least three examples', thin.length === 0, thin.join(' '));
 
     // And one of them actually loads into a working tab.
@@ -361,6 +428,103 @@ async function main() {
 
   await page.screenshot({ path: path.join(SHOT_DIR, '04-examples.png') });
 
+  /* ---- angle units.
+   *
+   * The arithmetic is unit-tested; what only the running app can show is that
+   * the toggle reaches the compiled closures at all. A scope is built once and
+   * cached, so a toggle that changes the setting but not the memo key leaves
+   * the old curve on screen while every unit test still passes.
+   *
+   * The tick labels are painted on the canvas rather than written into the DOM,
+   * so they cannot be read back as text. What can be measured is where the ink
+   * went: over x ∈ 0…180 with y ∈ ±1.5, sin(x) in degrees is a single hump
+   * entirely above the axis, and in radians it is twenty-eight oscillations
+   * filling both halves. Ink below the axis therefore separates the two modes
+   * without knowing anything about colours or anti-aliasing.
+   */
+  step('Degrees and radians');
+  {
+    await page.click('button[data-menu="Tab"]');
+    await page.click('button[data-command="tab.new"]');
+    await page.waitForTimeout(400);
+    const graphing = await revealMode(page, 'graphing');
+    await page.click(graphing);
+    await page.waitForTimeout(900);
+
+    const sources = page.locator('input[type="text"].font-mono');
+    await sources.nth(0).fill('sin(x)');
+    await sources.nth(0).press('Enter');
+    // The second default expression would paint over the half-plane being measured.
+    await sources.nth(1).fill('');
+    await sources.nth(1).press('Enter');
+    await page.waitForTimeout(500);
+
+    for (const btn of await page.locator('.panel-heading button').all()) {
+      if ((await btn.innerText()).trim().toLowerCase() === 'view') {
+        await btn.click();
+        break;
+      }
+    }
+    await page.waitForTimeout(400);
+    check('the angle control is on the view panel', (await page.locator('[data-testid="angle-mode"]').count()) === 1);
+
+    const view = page.locator('section.panel').filter({ has: page.locator('[data-testid="angle-mode"]') });
+    const field = view.locator('input[type="text"]');
+    for (const [i, v] of [[0, '0'], [1, '180'], [2, '-1.5'], [3, '1.5']]) {
+      await field.nth(i).fill(v);
+      await field.nth(i).press('Enter');
+    }
+    await page.waitForTimeout(600);
+
+    /** Painted pixels in the lower half of the plot, where a single hump has none. */
+    const inkBelowAxis = () =>
+      page.evaluate(() => {
+        const canvas = document.querySelector('canvas');
+        const ctx = canvas.getContext('2d');
+        const { width, height } = canvas;
+        const data = ctx.getImageData(0, Math.floor(height * 0.62), width, Math.floor(height * 0.3)).data;
+        let lit = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          // The curve is far brighter than the grid lines it is drawn over.
+          if (data[i] + data[i + 1] + data[i + 2] > 330) lit += 1;
+        }
+        return lit;
+      });
+
+    await page.locator('[data-testid="angle-mode"] button', { hasText: 'Radians' }).click();
+    await page.waitForTimeout(800);
+    const oscillating = await inkBelowAxis();
+    await page.locator('[data-testid="angle-mode"] button', { hasText: 'Degrees' }).click();
+    await page.waitForTimeout(800);
+    const singleHump = await inkBelowAxis();
+    check(
+      'sin(x) over 0…180 oscillates in radians',
+      oscillating > 400,
+      `${oscillating} lit pixels below the axis`,
+    );
+    check(
+      'and is one hump above the axis in degrees',
+      singleHump * 8 < oscillating,
+      `radians ${oscillating}, degrees ${singleHump}`,
+    );
+    await page.screenshot({ path: path.join(SHOT_DIR, '05-angles.png') });
+
+    // The tick setting names its own units, which is the part that is in the DOM.
+    const labelInDegrees = await view.locator('[data-testid="angle-ticks"]').innerText();
+    await page.locator('[data-testid="angle-mode"] button', { hasText: 'Radians' }).click();
+    await page.waitForTimeout(500);
+    const labelInRadians = await view.locator('[data-testid="angle-ticks"]').innerText();
+    check(
+      'the tick option names the units in force',
+      /degrees/i.test(labelInDegrees) && /π/.test(labelInRadians),
+      `${labelInDegrees} | ${labelInRadians}`,
+    );
+
+    await page.click('button[data-menu="Tab"]');
+    await page.click('button[data-command="tab.close"]');
+    await page.waitForTimeout(600);
+  }
+
   step('Autosave survives a reload');
   await page.click('button[data-menu="Tab"]');
   await page.click('button[data-command="tab.rename"]');
@@ -380,6 +544,10 @@ async function main() {
   check('every tab came back after a refresh', afterReload === beforeReload, `${beforeReload} → ${afterReload}`);
   const restoredText = await page.locator('body').innerText();
   check('and the app said so', /Picked up where you left off/i.test(restoredText));
+  check(
+    'a returning visitor is not greeted again',
+    (await page.locator('[data-testid="welcome-examples"]').count()) === 0,
+  );
 
   step('A share link carries the whole project');
   await page.click('button[data-menu="File"]');
@@ -408,6 +576,13 @@ async function main() {
     !(await guest.evaluate(() => location.hash)).startsWith('#p='),
   );
   check('the shared project rendered', (await canvasHasContent(guest)).ok);
+  /* A brand-new browser, so the greeting's own flag is unset — but somebody
+   * following a link came for one specific thing, and a welcome mat over it
+   * reads as the link having failed. */
+  check(
+    'and is not greeted over the top of it',
+    (await guest.locator('[data-testid="welcome-examples"]').count()) === 0,
+  );
   check('no errors in the recipient’s tab', guestErrors.length === 0, guestErrors.join(' | ').slice(0, 120));
   await guest.screenshot({ path: path.join(SHOT_DIR, '04-shared-link.png') });
   await stranger.close();

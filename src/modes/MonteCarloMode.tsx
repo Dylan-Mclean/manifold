@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useStore } from '../core/store';
-import type { MonteCarloConfig, TabState } from '../core/types';
+import type { AngleMode, MonteCarloConfig, TabState } from '../core/types';
 import {
   PROCESSES,
   PROCESS_BY_ID,
@@ -61,7 +61,11 @@ interface Simulation {
  * re-run one. This is also what makes the fan chart stable while the user
  * drags an unrelated slider.
  */
-function useSimulation(cfg: MonteCarloConfig, parameters: TabState['parameters']): Simulation {
+function useSimulation(
+  cfg: MonteCarloConfig,
+  parameters: TabState['parameters'],
+  angleMode: AngleMode,
+): Simulation {
   // Every input the memo body reads must appear here. `barrier` is easy to
   // forget because it only affects the risk summary, not the paths — and its
   // absence made the barrier statistics silently never appear.
@@ -79,6 +83,7 @@ function useSimulation(cfg: MonteCarloConfig, parameters: TabState['parameters']
     cfg.customX0,
     cfg.customT,
     parameters.map((p) => [p.name, p.value]),
+    angleMode,
   ]);
 
   return useMemo(() => {
@@ -86,7 +91,7 @@ function useSimulation(cfg: MonteCarloConfig, parameters: TabState['parameters']
     let custom: Parameters<typeof simulate>[0]['custom'];
 
     if (cfg.processId === 'custom') {
-      const scope = new EvalScope();
+      const scope = new EvalScope({}, angleMode);
       for (const p of parameters) scope.set(p.name, p.value);
       const drift = scope.compile2(cfg.customDrift || '0', 'x', 't');
       const diffusion = scope.compile2(cfg.customDiffusion || '0', 'x', 't');
@@ -120,7 +125,7 @@ export function MonteCarloPanel({ tab }: { tab: TabState }) {
   const setMonteCarlo = useStore((s) => s.setMonteCarlo);
   const cfg = tab.monteCarlo;
   const spec = PROCESS_BY_ID.get(cfg.processId as 'gbm');
-  const sim = useSimulation(cfg, tab.parameters);
+  const sim = useSimulation(cfg, tab.parameters, tab.angleMode);
   const terminalSummary = useMemo(() => summarise(Array.from(sim.terminal)), [sim.terminal]);
 
   return (
@@ -383,7 +388,7 @@ function quantileAt(values: Float64Array, q: number): number {
 export function MonteCarloSurface({ tab }: { tab: TabState }) {
   const plotRef = usePlot2DRef();
   const cfg = tab.monteCarlo;
-  const sim = useSimulation(cfg, tab.parameters);
+  const sim = useSimulation(cfg, tab.parameters, tab.angleMode);
 
   /* The vertical extent of the whole ensemble, clipped to its central 99.6% so
    * a single runaway path cannot squash the rest of the chart flat.
@@ -586,7 +591,7 @@ function SecondPanel({ tab, sim }: { tab: TabState; sim: Simulation }) {
 
 /** The π-estimation sandbox: uniform darts, with hits and misses coloured. */
 function integrationScene(cfg: MonteCarloConfig, tab: TabState): PlotScene {
-  const scope = new EvalScope();
+  const scope = new EvalScope({}, tab.angleMode);
   for (const p of tab.parameters) scope.set(p.name, p.value);
   const expr = (cfg.integrationRegion || 'x^2 + y^2 <= 1').replace(/<=|</g, '<=');
   const compiled = scope.compile2(expr.includes('<') || expr.includes('>') ? expr : `${expr}`, 'x', 'y');

@@ -10,10 +10,10 @@ import { ExpressionPanel } from '../components/panels/ExpressionPanel';
 import { ParameterPanel } from '../components/panels/ParameterPanel';
 import { ViewPanel } from '../components/panels/ViewPanel';
 import { Callout, Collapsible } from '../components/ui/controls';
-import type { PlotScene } from '../plot/scene';
+import { angleTicks, formatDegrees, formatPi, type PlotScene } from '../plot/scene';
 
 export function GraphingPanel({ tab }: { tab: TabState }) {
-  const { definitionErrors } = useScope(tab.parameters, tab.expressions, tab.timeline.t);
+  const { definitionErrors } = useScope(tab.parameters, tab.expressions, tab.timeline.t, tab.angleMode);
   return (
     <>
       <ExpressionPanel
@@ -30,7 +30,7 @@ export function GraphingPanel({ tab }: { tab: TabState }) {
 
 /** Numeric results that come out of the plot: integrals, and any errors. */
 function GraphNotes({ tab }: { tab: TabState }) {
-  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t);
+  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t, tab.angleMode);
   const result = useMemo(
     () =>
       buildGraphScene({
@@ -64,7 +64,7 @@ function GraphNotes({ tab }: { tab: TabState }) {
 export function GraphingSurface({ tab }: { tab: TabState }) {
   const setViewport = useStore((s) => s.setViewport);
   const plotRef = usePlot2DRef();
-  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t);
+  const { scope } = useScope(tab.parameters, tab.expressions, tab.timeline.t, tab.angleMode);
 
   const scene = useMemo<PlotScene>(() => {
     const view = { ...tab.viewport, width: 1200, height: 720 };
@@ -77,6 +77,17 @@ export function GraphingSurface({ tab }: { tab: TabState }) {
       view,
       detailed: !tab.timeline.playing,
     });
+    /* The x axis marked in quarter turns instead of decimals, when the tab is
+     * being used for trigonometry and has said so. Only x: y is a value, not an
+     * angle, on every plot this applies to. */
+    let angular: Partial<PlotScene> = {};
+    if (tab.angleTicks) {
+      const unit = tab.angleMode === 'deg' ? 180 : Math.PI;
+      const { major, step } = angleTicks(tab.viewport.xMin, tab.viewport.xMax, unit);
+      const format = tab.angleMode === 'deg' ? formatDegrees : formatPi;
+      angular = { ticksX: major, formatX: (v: number) => format(v, step) };
+    }
+
     return {
       viewport: tab.viewport,
       layers,
@@ -84,10 +95,21 @@ export function GraphingSurface({ tab }: { tab: TabState }) {
       showGrid: tab.showGrid,
       showMinorGrid: tab.showMinorGrid,
       showAxes: tab.showAxes,
-      xLabel: 'x',
+      xLabel: tab.angleTicks ? (tab.angleMode === 'deg' ? 'x (degrees)' : 'x (radians)') : 'x',
       yLabel: 'y',
+      ...angular,
     };
-  }, [tab.expressions, tab.viewport, tab.showGrid, tab.showMinorGrid, tab.showAxes, tab.timeline.playing, scope]);
+  }, [
+    tab.expressions,
+    tab.viewport,
+    tab.showGrid,
+    tab.showMinorGrid,
+    tab.showAxes,
+    tab.timeline.playing,
+    tab.angleMode,
+    tab.angleTicks,
+    scope,
+  ]);
 
   // The readout evaluates every visible function at the pointer's x, which is
   // the one number a user actually wants while hovering a graph.
@@ -122,7 +144,7 @@ export function graphingCsv(tab: TabState): string | null {
   if (!functions.length) return null;
   // The scope is rebuilt from scratch here because the export runs from the
   // native menu, where there is no component and so no hook to read from.
-  const scope = new EvalScope();
+  const scope = new EvalScope({}, tab.angleMode);
   for (const p of tab.parameters) scope.set(p.name, p.value);
   scope.set('time', tab.timeline.t);
   const compiled = functions.map((e) => ({ label: e.label || e.source, ...scope.compile1(e.source, 'x') }));
