@@ -918,6 +918,71 @@ function step(label) {
   }
   await page.screenshot({ path: path.join(SHOT_DIR, '25-loan.png') });
 
+  step('Discounting & bonds');
+  await selectMode(page, 'cashflows');
+  await page.waitForTimeout(1200);
+
+  {
+    /* £10,000 now for five years of £3,000 at 8%: NPV is 3,000 × the five-year
+     * annuity factor (3.99271) less 10,000, £1,978.13, and the IRR is 15.238% —
+     * both from the annuity formula, not from the code being checked. */
+    const money = (re, text) => {
+      const m = re.exec(text);
+      return m ? Number(m[1].replace(/,/g, '')) : null;
+    };
+    const text = await page.locator('body').innerText();
+    const value = money(/NPV\s+£([\d,]+\.\d\d)/, text);
+    check('the project NPV is £1,978.13', value !== null && Math.abs(value - 1978.13) < 0.01, String(value));
+    check('and the IRR is 15.238%', /IRR\s+15\.238%/.test(text), text.slice(0, 400));
+    check('payback is 3⅓ years', /Payback\s+3\.33 years/.test(text), 'not shown');
+    check('no error boundary', !/could not start/i.test(text));
+    await page.screenshot({ path: path.join(SHOT_DIR, '27-cashflows.png') });
+
+    // Discounting at the IRR itself must bring the NPV to zero.
+    const rate = page.locator('[data-testid="cf-rate"] input');
+    await rate.fill('15.2382');
+    await rate.press('Enter');
+    await page.waitForTimeout(600);
+    const atIrr = await page.locator('body').innerText();
+    const npvAtIrr = /NPV\s+−?£([\d,]+\.\d\d)/.exec(atIrr);
+    check(
+      'discounting at the IRR gives an NPV of nothing',
+      npvAtIrr && Number(npvAtIrr[1].replace(/,/g, '')) < 1,
+      npvAtIrr ? npvAtIrr[0] : atIrr.slice(0, 300),
+    );
+
+    // The profile is a canvas, so the screenshot is the check that it draws.
+    await page.click('[role="tab"]:has-text("NPV profile")');
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: path.join(SHOT_DIR, '27-npv-profile.png') });
+
+    await page.click('[role="tab"]:has-text("Bond")');
+    await page.waitForTimeout(700);
+    /* A ten-year 5% half-yearly bond at a 5% yield is at par, and its Macaulay
+     * duration has the closed form (1 + j)/j · (1 − (1 + j)^−20)/2 = 7.9894. */
+    const bondText = await page.locator('body').innerText();
+    check('a bond at its coupon yield prices at par', /Price\s+£100\.00/.test(bondText), bondText.slice(0, 300));
+    check('with a Macaulay duration of 7.9894 years', /Macaulay duration\s+7\.9894 years/.test(bondText), 'not shown');
+
+    const yieldBox = page.locator('[data-testid="bond-yield"] input');
+    await yieldBox.fill('4');
+    await yieldBox.press('Enter');
+    await page.waitForTimeout(600);
+    // 2.5 × a(20, 2%) + 100/1.02^20 = 108.1757.
+    const premium = money(/Price\s+£([\d,]+\.\d\d)/, await page.locator('body').innerText());
+    check('at 4% it trades at £108.18', premium !== null && Math.abs(premium - 108.18) < 0.006, String(premium));
+
+    // Typing the price back in solves for the yield.
+    const priceBox = page.locator('[data-testid="bond-price"] input');
+    await priceBox.fill('100');
+    await priceBox.press('Enter');
+    await page.waitForTimeout(600);
+    const solved = await page.locator('body').innerText();
+    check('a price of par solves back to a 5% yield', /Yield — 5% a year/i.test(solved), solved.slice(0, 400));
+    check('no error boundary on the bond view', !/could not start/i.test(solved));
+  }
+  await page.screenshot({ path: path.join(SHOT_DIR, '27-bond.png') });
+
   /* ---- the interface chrome actually works.
    *
    * Three bugs that every existing check sailed past, because each one is about

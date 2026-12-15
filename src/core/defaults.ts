@@ -18,6 +18,7 @@ import {
   type GeometryConfig,
   type AlgorithmsConfig,
   type LoanConfig,
+  type CashFlowsConfig,
   type ReactionsConfig,
   type ThermoConfig,
   type SignalsConfig,
@@ -588,6 +589,32 @@ export function defaultLoan(): LoanConfig {
   };
 }
 
+export function defaultCashFlows(): CashFlowsConfig {
+  /* A textbook project: £10,000 out now, then five years of inflows, at 8%.
+   * Chosen so the IRR (about 15.2%) sits comfortably inside the chart and the
+   * NPV is clearly positive, so the profile crosses zero where you can see it. */
+  const flow = (amount: number, label = '') => ({ id: uid('cf'), amount, label });
+  return {
+    view: 'flows',
+    world: {
+      flows: [flow(-10_000, 'Outlay'), flow(3_000), flow(3_000), flow(3_000), flow(3_000), flow(3_000)],
+      annualRate: 8,
+      periodsPerYear: 1,
+      conversion: 'effective',
+    },
+    bond: {
+      face: 100,
+      couponRate: 5,
+      frequency: 2,
+      years: 10,
+      yieldPercent: 5,
+    },
+    showDuration: true,
+    showConvexity: true,
+    currency: '£',
+  };
+}
+
 export function defaultGeometry(): GeometryConfig {
   /* Opens on Euclid's very first proposition: two circles of radius AB centred
    * at A and B, and their crossing completes an equilateral triangle. It is
@@ -859,6 +886,8 @@ const VIEWPORT_BY_MODE: Record<TabMode, Viewport> = {
   geometry: { xMin: -5, xMax: 5, yMin: -3.5, yMax: 3.5 },
   // Months across, money up. Reframed from the schedule as soon as it runs.
   loan: { xMin: 0, xMax: 200, yMin: 0, yMax: 520000 },
+  // Reframed from the flows or the curve as soon as the mode draws.
+  cashflows: { xMin: -0.5, xMax: 6, yMin: -11000, yMax: 4000 },
   thermodynamics: { xMin: 0, xMax: 1, yMin: 0, yMax: 1 },
 };
 
@@ -972,6 +1001,7 @@ export function makeTab(mode: TabMode = 'graphing', name?: string): TabState {
     geometry: defaultGeometry(),
     algorithms: defaultAlgorithms(),
     loan: defaultLoan(),
+    cashflows: defaultCashFlows(),
     thermodynamics: defaultThermo(),
   };
 }
@@ -982,6 +1012,7 @@ const NAME_BY_MODE: Record<TabMode, string> = {
   reactions: 'Reaction',
   geometry: 'Figure',
   loan: 'Loan',
+  cashflows: 'Cash flows',
   thermodynamics: 'Gas',
   graphing: 'Graph',
   statistics: 'Distribution',

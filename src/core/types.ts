@@ -32,7 +32,8 @@ export type TabMode =
   | 'thermodynamics'
   | 'geometry'
   | 'algorithms'
-  | 'loan';
+  | 'loan'
+  | 'cashflows';
 
 /* Subject areas, for the two-level pickers.
  *
@@ -268,6 +269,15 @@ export const MODES: ModeInfo[] = [
     name: 'Loan Interest',
     short: 'Loan',
     blurb: 'A debt month by month: the balance, the interest each month, and what it all adds up to.',
+    surface: '2d',
+    supportsTimeline: false,
+  },
+  {
+    id: 'cashflows',
+    category: 'finance',
+    name: 'Discounting & Bonds',
+    short: 'NPV',
+    blurb: 'Net present value and every IRR of a stream of cash flows, and a bond priced against its yield with duration drawn as the tangent.',
     surface: '2d',
     supportsTimeline: false,
   },
@@ -795,6 +805,17 @@ export interface LoanConfig {
   currency: string;
 }
 
+export interface CashFlowsConfig {
+  view: 'flows' | 'profile' | 'bond';
+  world: import('./finance/dcf').CashFlowWorld;
+  bond: import('./finance/dcf').BondWorld;
+  /** Draw the duration tangent and the convexity parabola on the bond chart. */
+  showDuration: boolean;
+  showConvexity: boolean;
+  /** Currency prefix for the axis and the readouts. Cosmetic only. */
+  currency: string;
+}
+
 export interface ReactionsConfig {
   view: 'kinetics' | 'equilibrium' | 'titration' | 'arrhenius';
   reactions: import('./chemistry/reactions').Reaction[];
@@ -938,6 +959,7 @@ export interface TabState {
   geometry: GeometryConfig;
   algorithms: AlgorithmsConfig;
   loan: LoanConfig;
+  cashflows: CashFlowsConfig;
 }
 
 export interface ProjectMeta {

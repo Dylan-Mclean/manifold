@@ -44,6 +44,7 @@ import {
 } from '../src/core/physics/thermo';
 import type { ThermoConfig } from '../src/core/types';
 import { amortise, compare } from '../src/core/finance/loan';
+import { analyseBond, analyseCashFlows } from '../src/core/finance/dcf';
 
 /** The gas the thermodynamics mode builds from a tab's settings. */
 const gasWorld = (cfg: ThermoConfig): GasWorld => ({
@@ -853,5 +854,46 @@ describe('loan examples', () => {
     expect(schedule.payoffMonth).toBeNull();
     // The balance is higher at the end than at the start, not merely slow.
     expect(schedule.rows[schedule.rows.length - 1].closingBalance).toBeGreaterThan(500_000);
+  });
+});
+
+describe('cash flow examples', () => {
+  const examples = EXAMPLES.filter((e) => e.mode === 'cashflows');
+
+  it('there are some', () => {
+    expect(examples.length).toBeGreaterThanOrEqual(3);
+  });
+
+  for (const example of examples) {
+    it(`${example.title} produces finite numbers`, () => {
+      const cfg = example.build().cashflows;
+      const flows = analyseCashFlows(cfg.world);
+      const bond = analyseBond(cfg.bond);
+      expect(Number.isFinite(flows.npv)).toBe(true);
+      expect(Number.isFinite(bond.price)).toBe(true);
+      expect(Number.isFinite(bond.macaulay)).toBe(true);
+    });
+  }
+
+  it('the project example has the NPV and IRR its blurb promises', () => {
+    const a = analyseCashFlows(EXAMPLES.find((e) => e.id === 'npv-project')!.build().cashflows.world);
+    expect(a.npv).toBeCloseTo(1_978.13, 2);
+    expect(a.irrsAnnual).toHaveLength(1);
+    expect(a.irrsAnnual[0]).toBeCloseTo(15.24, 2);
+  });
+
+  it('the two-IRR example really has two', () => {
+    const a = analyseCashFlows(EXAMPLES.find((e) => e.id === 'two-irrs')!.build().cashflows.world);
+    expect(a.irrsAnnual.map((r) => Math.round(r * 1e6) / 1e6)).toEqual([25, 400]);
+    expect(a.npv).toBeLessThan(0);
+  });
+
+  it('the bond examples price where their blurbs say', () => {
+    const premium = analyseBond(EXAMPLES.find((e) => e.id === 'bond-premium')!.build().cashflows.bond);
+    expect(premium.price).toBeCloseTo(108.18, 2);
+    const zero = analyseBond(EXAMPLES.find((e) => e.id === 'zero-coupon-duration')!.build().cashflows.bond);
+    expect(zero.macaulay).toBeCloseTo(10, 10);
+    // A 1% rise costs about D_mod = 9.52% of the price.
+    expect(zero.modified).toBeCloseTo(9.5238, 4);
   });
 });

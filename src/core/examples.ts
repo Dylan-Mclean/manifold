@@ -1601,6 +1601,89 @@ export const EXAMPLES: Example[] = [
     },
   },
 
+  // ---------------------------------------------------------------- cashflows
+
+  {
+    id: 'npv-project',
+    mode: 'cashflows',
+    title: 'Is this project worth doing?',
+    blurb:
+      '£10,000 now for £3,000 a year for five years, discounted at 8%. The running NPV ends at about £1,978, and the profile crosses zero at an IRR of about 15.2%.',
+    build: () => {
+      const tab = makeTab('cashflows', 'Project');
+      const flow = (amount: number, label = '') => ({ id: uid('cf'), amount, label });
+      tab.cashflows = {
+        ...tab.cashflows,
+        view: 'flows',
+        world: {
+          flows: [flow(-10_000, 'Outlay'), flow(3_000), flow(3_000), flow(3_000), flow(3_000), flow(3_000)],
+          annualRate: 8,
+          periodsPerYear: 1,
+          conversion: 'effective',
+        },
+      };
+      return tab;
+    },
+  },
+  {
+    id: 'two-irrs',
+    mode: 'cashflows',
+    title: 'A project with two IRRs',
+    blurb:
+      'Pay £1,600, receive £10,000, then pay £10,000 to clean up. The NPV is zero at both 25% and 400%, and negative at 10% — so asking for "the" IRR has no answer.',
+    build: () => {
+      const tab = makeTab('cashflows', 'Two IRRs');
+      const flow = (amount: number, label = '') => ({ id: uid('cf'), amount, label });
+      tab.cashflows = {
+        ...tab.cashflows,
+        view: 'profile',
+        world: {
+          flows: [flow(-1_600, 'Pump'), flow(10_000, 'Oil'), flow(-10_000, 'Clean-up')],
+          annualRate: 10,
+          periodsPerYear: 1,
+          conversion: 'effective',
+        },
+      };
+      return tab;
+    },
+  },
+  {
+    id: 'bond-premium',
+    mode: 'cashflows',
+    title: 'A bond above par',
+    blurb:
+      'A ten-year 5% gilt-style bond, paying half-yearly, when the market yields 4%. It costs about £108.18 per £100, and the duration tangent falls away from the curve on both sides.',
+    build: () => {
+      const tab = makeTab('cashflows', 'Bond');
+      tab.cashflows = {
+        ...tab.cashflows,
+        view: 'bond',
+        bond: { face: 100, couponRate: 5, frequency: 2, years: 10, yieldPercent: 4 },
+        showDuration: true,
+        showConvexity: true,
+      };
+      return tab;
+    },
+  },
+  {
+    id: 'zero-coupon-duration',
+    mode: 'cashflows',
+    title: 'Why a zero has duration equal to its maturity',
+    blurb:
+      'A ten-year zero-coupon bond at 5%. All of its value arrives on one date, so its Macaulay duration is exactly ten years — and a 1% rise in yield costs about 9.5% of the price.',
+    build: () => {
+      const tab = makeTab('cashflows', 'Zero');
+      tab.cashflows = {
+        ...tab.cashflows,
+        view: 'bond',
+        bond: { face: 100, couponRate: 0, frequency: 1, years: 10, yieldPercent: 5 },
+        showDuration: true,
+        showConvexity: true,
+      };
+      return tab;
+    },
+  },
+
   // ----------------------------------------------------------------- geometry
 
   {
