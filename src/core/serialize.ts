@@ -15,6 +15,7 @@ import {
   defaultAlgorithms,
   defaultGeometry,
   defaultLoan,
+  defaultCashFlows,
   defaultOptimisation,
   defaultReactions,
   defaultSignals,
@@ -233,6 +234,7 @@ function loadTab(rawTab: unknown, index: number, warnings: string[]): TabState |
     geometry: sanitiseGeometry(merged.geometry),
     algorithms: sanitiseAlgorithms(merged.algorithms),
     loan: sanitiseLoan(merged.loan),
+    cashflows: sanitiseCashFlows(merged.cashflows),
   };
 }
 
@@ -768,6 +770,55 @@ function sanitiseLoan(cfg: TabState['loan']): TabState['loan'] {
     showPayoff: flag(cfg.showPayoff, true),
     compareEnabled: flag(cfg.compareEnabled, false),
     comparePayment: Math.max(0, Math.min(1e12, number(cfg.comparePayment, fallback.comparePayment))),
+    currency: text(cfg.currency, fallback.currency).slice(0, 3),
+  };
+}
+
+const CASHFLOW_VIEWS = new Set(['flows', 'profile', 'bond']);
+const PERIODS_PER_YEAR = new Set([1, 2, 4, 12]);
+
+function sanitiseCashFlows(cfg: TabState['cashflows']): TabState['cashflows'] {
+  const fallback = defaultCashFlows();
+  const pick = <T extends string>(v: unknown, allowed: Set<string>, dflt: T): T =>
+    allowed.has(text(v, '')) ? (v as T) : dflt;
+  const frequency = (v: unknown, dflt: number): number => {
+    const n = Math.round(number(v, dflt));
+    return PERIODS_PER_YEAR.has(n) ? n : dflt;
+  };
+  const w: Record<string, unknown> = isObject(cfg.world) ? (cfg.world as unknown as Record<string, unknown>) : {};
+  const b: Record<string, unknown> = isObject(cfg.bond) ? (cfg.bond as unknown as Record<string, unknown>) : {};
+
+  const rawFlows = Array.isArray(w.flows) ? w.flows : [];
+  // Six hundred periods is fifty years monthly, which is more than the chart
+  // or the IRR scan has any business being asked to draw.
+  const flows = rawFlows.slice(0, 600).map((raw) => {
+    const f: Record<string, unknown> = isObject(raw) ? raw : {};
+    return {
+      id: text(f.id, uid('cf')),
+      amount: Math.max(-1e12, Math.min(1e12, number(f.amount, 0))),
+      label: text(f.label, '').slice(0, 40),
+    };
+  });
+
+  return {
+    ...cfg,
+    view: pick(cfg.view, CASHFLOW_VIEWS, fallback.view),
+    world: {
+      flows: flows.length ? flows : fallback.world.flows,
+      // Below −99% the discount factor 1/(1 + r) stops being a real weight.
+      annualRate: Math.max(-99, Math.min(1000, number(w.annualRate, fallback.world.annualRate))),
+      periodsPerYear: frequency(w.periodsPerYear, fallback.world.periodsPerYear),
+      conversion: pick(w.conversion, RATE_CONVERSIONS, fallback.world.conversion),
+    },
+    bond: {
+      face: Math.max(0, Math.min(1e12, number(b.face, fallback.bond.face))),
+      couponRate: Math.max(0, Math.min(100, number(b.couponRate, fallback.bond.couponRate))),
+      frequency: frequency(b.frequency, fallback.bond.frequency),
+      years: Math.max(0, Math.min(100, number(b.years, fallback.bond.years))),
+      yieldPercent: Math.max(-40, Math.min(100, number(b.yieldPercent, fallback.bond.yieldPercent))),
+    },
+    showDuration: flag(cfg.showDuration, true),
+    showConvexity: flag(cfg.showConvexity, true),
     currency: text(cfg.currency, fallback.currency).slice(0, 3),
   };
 }

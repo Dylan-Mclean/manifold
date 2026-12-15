@@ -28,6 +28,7 @@ import { ThermodynamicsPanel, ThermodynamicsSurface, thermoCsv } from './Thermod
 import { GeometryPanel, GeometrySurface, geometryCsv } from './GeometryMode';
 import { AlgorithmsPanel, AlgorithmsSurface, algorithmsCsv } from './AlgorithmsMode';
 import { LoanPanel, LoanSurface, loanCsv } from './LoanMode';
+import { CashFlowsPanel, CashFlowsSurface, cashFlowsCsv } from './CashFlowsMode';
 
 export interface ModeModule {
   Panel: ComponentType<{ tab: TabState }>;
@@ -57,4 +58,5 @@ export const MODE_REGISTRY: Record<TabMode, ModeModule> = {
   geometry: { Panel: GeometryPanel, Surface: GeometrySurface, toCsv: geometryCsv },
   algorithms: { Panel: AlgorithmsPanel, Surface: AlgorithmsSurface, toCsv: algorithmsCsv },
   loan: { Panel: LoanPanel, Surface: LoanSurface, toCsv: loanCsv },
+  cashflows: { Panel: CashFlowsPanel, Surface: CashFlowsSurface, toCsv: cashFlowsCsv },
 };

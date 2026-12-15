@@ -46,6 +46,7 @@ import type {
   GeometryConfig,
   AlgorithmsConfig,
   LoanConfig,
+  CashFlowsConfig,
   ReactionsConfig,
   ThermoConfig,
   StatisticsConfig,
@@ -175,6 +176,7 @@ interface AppState {
   setGeometry: (patch: Partial<GeometryConfig>) => void;
   setAlgorithms: (patch: Partial<AlgorithmsConfig>) => void;
   setLoan: (patch: Partial<LoanConfig>) => void;
+  setCashFlows: (patch: Partial<CashFlowsConfig>) => void;
   setThermo: (patch: Partial<ThermoConfig>) => void;
 
   // --- chrome
@@ -694,6 +696,15 @@ export const useStore = create<AppState>((set, get) => ({
       project: replaceTab(s.project, s.project.activeTabId, (t) => ({
         ...t,
         loan: { ...t.loan, ...patch },
+      })),
+      dirty: true,
+    })),
+
+  setCashFlows: (patch) =>
+    set((s) => ({
+      project: replaceTab(s.project, s.project.activeTabId, (t) => ({
+        ...t,
+        cashflows: { ...t.cashflows, ...patch },
       })),
       dirty: true,
     })),
